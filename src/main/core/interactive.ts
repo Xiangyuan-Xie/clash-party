@@ -1,0 +1,151 @@
+import { randomBytes, createHash } from 'node:crypto'
+import { request, type IncomingMessage } from 'node:http'
+import type { ChildProcess } from 'node:child_process'
+import { createInterface } from 'node:readline'
+import type { Challenge } from '../../shared/challenge'
+
+export function supportsInteractive(version: string): boolean {
+  return version.split(/\r?\n/).includes('Interactive-Auth: 1')
+}
+
+export function endpoint(key: Buffer, platform: NodeJS.Platform = process.platform): string {
+  const name = 'mihomo-auth-' + createHash('sha256').update(key).digest('hex').slice(0, 32)
+  return platform === 'win32' ? '\\\\.\\pipe\\' + name : '/tmp/' + name + '/socket'
+}
+
+export type Action = (response?: string) => Promise<boolean>
+export interface Presenter {
+  show: (challenge: Challenge, act: Action) => void
+  close: (state?: Challenge['state']) => void
+}
+
+export class ChallengeQueue {
+  private items = new Map<string, Challenge>()
+  private current?: string
+  private submitting = false
+  constructor(
+    private ui: Presenter,
+    private send: (id: string, response?: string) => Promise<boolean>
+  ) {}
+  reset(): void {
+    this.items.clear()
+    this.current = undefined
+    this.submitting = false
+    this.ui.close()
+  }
+  accept(c: Challenge): void {
+    if (!/^[0-9a-f]{32}$/.test(c.id)) return
+    if (c.state === 'pending') {
+      if (!this.items.has(c.id) && c.expires > Date.now()) this.items.set(c.id, c)
+    } else if (c.state !== 'submitted') {
+      this.items.delete(c.id)
+      if (this.current === c.id) {
+        this.current = undefined
+        this.submitting = false
+        this.ui.close(c.state)
+      }
+    }
+    this.next()
+  }
+  private next(): void {
+    if (this.current) return
+    for (const [id, c] of this.items) {
+      if (c.expires <= Date.now()) {
+        this.items.delete(id)
+        continue
+      }
+      this.current = id
+      this.ui.show(c, async (response) => {
+        if (this.current !== id || this.submitting || c.expires <= Date.now()) return false
+        this.submitting = true
+        const ok = await this.send(id, response).catch(() => false)
+        if (!ok && this.current === id) this.submitting = false
+        return ok
+      })
+      return
+    }
+  }
+}
+
+export function attachInteractive(proc: ChildProcess, ui: Presenter): void {
+  const stdin = proc.stdin
+  if (!stdin) return
+  const key = randomBytes(32)
+  const socketPath = endpoint(key)
+  const lifetime = new AbortController()
+  let retry: ReturnType<typeof setTimeout> | undefined
+  const call = (path: string, method = 'GET', answer?: string): Promise<IncomingMessage> =>
+    new Promise((resolve, reject) => {
+      const req = request(
+        {
+          socketPath,
+          method,
+          path: '/auth/' + path,
+          agent: false,
+          signal: lifetime.signal,
+          headers: {
+            Authorization: 'Bearer ' + key.toString('hex'),
+            'Content-Type': 'application/json'
+          }
+        },
+        (res) => {
+          if (res.statusCode === 200 || res.statusCode === 204) resolve(res)
+          else {
+            res.resume()
+            reject(new Error('Authentication request refused'))
+          }
+        }
+      )
+      req.on('error', reject)
+      req.setTimeout(path === 'events' ? 25000 : 5000, () => req.destroy())
+      req.end(answer === undefined ? undefined : JSON.stringify({ response: answer }))
+    })
+  const queue = new ChallengeQueue(ui, async (id, answer) => {
+    const res =
+      answer === undefined
+        ? await call('challenges/' + id, 'DELETE')
+        : await call('challenges/' + id + '/response', 'POST', answer)
+    res.resume()
+    return res.statusCode === 204
+  })
+  async function subscribe(): Promise<void> {
+    let stream: IncomingMessage | undefined
+    try {
+      stream = await call('events')
+      // Subscribe before the snapshot: events arriving during it stay buffered.
+      stream.on('error', () => stream?.destroy())
+      const list = await call('challenges')
+      let body = ''
+      for await (const chunk of list) body += chunk
+      if (lifetime.signal.aborted || stream.destroyed) return
+      for (const c of JSON.parse(body) as Challenge[]) queue.accept(c)
+      const lines = createInterface({ input: stream })
+      stream.once('close', () => lines.close())
+      for await (const line of lines) {
+        if (lifetime.signal.aborted) break
+        queue.accept(JSON.parse(line) as Challenge)
+      }
+    } catch {
+      // Do not log HTTP error objects: they may carry request headers.
+    } finally {
+      stream?.destroy()
+      if (!lifetime.signal.aborted) {
+        queue.reset()
+        retry = setTimeout(() => void subscribe(), 400)
+      }
+    }
+  }
+  const stop = (): void => {
+    if (lifetime.signal.aborted) return
+    lifetime.abort()
+    clearTimeout(retry)
+    queue.reset()
+    key.fill(0)
+    stdin.destroy()
+  }
+  proc.once('exit', stop)
+  proc.once('error', stop)
+  stdin.once('error', stop)
+  stdin.once('close', stop)
+  stdin.write(key, () => void subscribe())
+}
