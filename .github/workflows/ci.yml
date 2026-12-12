@@ -6,6 +6,7 @@ on:
     branches:
       - smart_core
       - main
+      - release/personal
     paths-ignore:
       - 'README.md'
       - '.github/ISSUE_TEMPLATE/**'
@@ -51,6 +52,7 @@ jobs:
         os:
           - ubuntu-latest
           - windows-latest
+          - macos-15
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -66,3 +68,37 @@ jobs:
         run: pnpm install --ignore-scripts
       - name: Test
         run: pnpm test
+        env:
+          ELECTRON_OVERRIDE_DIST_PATH: ${{ github.workspace }}/node_modules/electron/dist
+
+  integrated:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: Xiangyuan-Xie/mihomo
+          ref: release/personal
+          path: .ci-core
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.x'
+          cache-dependency-path: .ci-core/go.sum
+      - name: Test and compile interactive core
+        working-directory: .ci-core
+        run: |
+          go test -tags with_gvisor ./component/interactive ./adapter/outbound ./adapter/provider ./transport/openvpn
+          go build -mod=readonly -tags with_gvisor -o core-check .
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm exec electron-vite build

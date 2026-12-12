@@ -1,0 +1,61 @@
+name: Build isolated personal app
+on:
+  workflow_dispatch:
+    inputs:
+      party_sha:
+        description: Full release/personal client commit
+        required: true
+      core_sha:
+        description: Pinned full core commit
+        required: true
+        default: bb81bd7677b55971c45b8b7fba8ddd9a7379ea48
+permissions:
+  contents: read
+jobs:
+  core:
+    uses: ./.github/workflows/build-core.yml
+    with:
+      core_sha: ${{ inputs.core_sha }}
+  party:
+    needs: core
+    runs-on: macos-15
+    env:
+      PARTY_SHA: ${{ inputs.party_sha }}
+      CORE_SHA: ${{ inputs.core_sha }}
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - run: '[[ "$PARTY_SHA" =~ ^[0-9a-f]{40}$ ]]'
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.party_sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: private-core
+          path: ../private-core
+      - name: Build without publishing
+        run: |
+          test "$(git rev-parse HEAD)" = "$PARTY_SHA"
+          test "$(cat ../private-core/revision)" = "$CORE_SHA"
+          (cd ../private-core && shasum -a 256 -c SHA256SUMS)
+          export PERSONAL_CORE_SHA256=$(awk '{print $1}' ../private-core/SHA256SUMS)
+          export PERSONAL_CORE_DIR="$PWD/../private-core"
+          pnpm install --frozen-lockfile
+          pnpm run review
+          pnpm test
+          pnpm exec electron-vite build
+          pnpm exec electron-builder --mac --arm64 --dir --publish never
+          mkdir -p artifacts
+          app=$(find dist -maxdepth 2 -name '*.app' -print -quit)
+          test -n "$app"
+          ditto -c -k --keepParent "$app" artifacts/party-test.zip
+          (echo "$PARTY_SHA $CORE_SHA"; node -v; pnpm -v; shasum -a 256 pnpm-lock.yaml artifacts/party-test.zip) > artifacts/provenance.txt
+          cp ../private-core/modules.txt artifacts/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-local-test-only
+          path: artifacts/
