@@ -4,6 +4,7 @@ import path from 'path'
 import zlib from 'zlib'
 import { extract } from 'tar'
 import { execSync } from 'child_process'
+import { preparePersonalCore } from './personal-core.mjs'
 
 const cwd = process.cwd()
 const TEMP_DIR = path.join(cwd, 'node_modules/.temp')
@@ -517,7 +518,10 @@ const tasks = [
   },
   {
     name: 'mihomo',
-    func: () => getLatestReleaseVersion().then(() => resolveSidecar(mihomo())),
+    func: () =>
+      process.env.PERSONAL_CORE_DIR
+        ? preparePersonalCore(arch)
+        : getLatestReleaseVersion().then(() => resolveSidecar(mihomo())),
     retry: 5
   },
   {
@@ -604,5 +608,10 @@ async function runTask() {
   return runTask()
 }
 
-runTask()
-runTask()
+if (process.env.PERSONAL_CORE_ONLY === '1') {
+  preparePersonalCore(arch)
+} else {
+  if (!process.env.PERSONAL_CORE_DIR)
+    throw new Error('Personal builds require a pinned core artifact')
+  await Promise.all([runTask(), runTask()])
+}

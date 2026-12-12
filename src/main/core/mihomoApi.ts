@@ -433,6 +433,8 @@ export const mihomoGroupDelay = async (group: string, url?: string): Promise<IMi
 }
 
 export const mihomoUpgrade = async (): Promise<void> => {
+  if (((await getAppConfig()).core ?? 'mihomo') === 'mihomo')
+    throw new Error('The bundled core is pinned')
   const instance = await getAxios()
   return await instance.post('/upgrade', undefined, { timeout: 90000 })
 }

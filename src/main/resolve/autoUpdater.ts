@@ -97,6 +97,7 @@ async function getGitHubAssetSha256(
 }
 
 export async function checkUpdate(): Promise<IAppVersion | undefined> {
+  if (app.getVersion().includes('-xxy.')) return undefined
   const [{ 'mixed-port': mixedPort = DEFAULT_MIHOMO_PORTS.mixed }, { githubProxy = '' }] =
     await Promise.all([getControledMihomoConfig(), getAppConfig()])
   const githubUrl =
@@ -138,6 +139,8 @@ function compareVersions(a: string, b: string): number {
 }
 
 export function downloadAndInstallUpdate(version: string): Promise<void> {
+  if (app.getVersion().includes('-xxy.'))
+    return Promise.reject(new Error('Personal builds require manual updates'))
   if (updateInstallPromise) return updateInstallPromise
 
   updateInstallPromise = installUpdate(version).catch((error) => {
