@@ -99,10 +99,11 @@ jobs:
         working-directory: .ci-core
         run: |
           go test -tags with_gvisor ./component/interactive ./adapter/outbound ./adapter/provider ./transport/openvpn
-          go build -mod=readonly -tags with_gvisor -o core-check .
+          go build -mod=readonly -tags with_gvisor -o core-check${{ runner.os == 'Windows' && '.exe' || '' }} .
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v6
         with:
           node-version: 24
       - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: node scripts/check-private-channel.mjs
       - run: pnpm exec electron-vite build

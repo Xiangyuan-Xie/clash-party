@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { createHash, randomBytes } from 'node:crypto'
+import { mkdtemp, rm, stat } from 'node:fs/promises'
+import { get } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+
+const key = randomBytes(32)
+const name = 'mihomo-auth-' + createHash('sha256').update(key).digest('hex').slice(0, 32)
+const windows = process.platform === 'win32'
+const socketPath = windows ? '\\\\.\\pipe\\' + name : '/tmp/' + name + '/socket'
+const dir = await mkdtemp(join(tmpdir(), 'auth-smoke-'))
+const config = Buffer.from('mode: rule\nrules:\n  - MATCH,DIRECT\n').toString('base64')
+const child = spawn(
+  resolve('.ci-core', windows ? 'core-check.exe' : 'core-check'),
+  ['-d', dir, '-config', config],
+  {
+    env: { ...process.env, MIHOMO_INTERACTIVE_AUTH: '1' },
+    stdio: ['pipe', 'ignore', 'ignore']
+  }
+)
+const exited = once(child, 'exit')
+function probe(authorized, path = 'challenges') {
+  return new Promise((ok, fail) => {
+    const req = get(
+      {
+        socketPath,
+        path: '/auth/' + path,
+        agent: false,
+        headers: authorized ? { Authorization: 'Bearer ' + key.toString('hex') } : {}
+      },
+      (res) => {
+        ok(res.statusCode)
+        res.destroy()
+      }
+    )
+    req.on('error', fail)
+    req.setTimeout(2000, () => req.destroy())
+  })
+}
+async function waitFor(status) {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (child.exitCode !== null) throw new Error('core exited before probe')
+    const code = await probe(false).catch(() => 0)
+    if (code === status) return
+    await delay(100)
+  }
+  throw new Error('unexpected private API availability')
+}
+try {
+  child.stdin.write(key)
+  await waitFor(401)
+  if (!windows) assert.equal((await stat(socketPath)).mode & 0o777, 0o600)
+  assert.equal(await probe(true), 200)
+  assert.equal(await probe(true, 'events'), 200)
+  child.stdin.end()
+  await waitFor(0)
+} finally {
+  child.kill()
+  await exited
+  await rm(dir, { recursive: true, force: true })
+}
