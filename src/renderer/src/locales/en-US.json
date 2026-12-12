@@ -1,4 +1,8 @@
 {
+  "challenge.title": "Authentication",
+  "challenge.response": "Response",
+  "challenge.failed": "Verification failed",
+  "challenge.expired": "Verification expired",
   "traffic.migration.notice": "Migrating historical traffic statistics. Large datasets may take a few minutes and temporarily increase disk activity. Please wait.",
   "common.settings": "Settings",
   "common.profiles": "Profiles",

@@ -108,7 +108,11 @@ vi.mock('./providerWatcher', () => ({
   stopProxyProviderWatcher: vi.fn()
 }))
 vi.mock('./tailscale-auth', () => ({ parseTailscaleLog: () => undefined }))
-vi.mock('child_process', () => ({ spawn: h.spawn, execFile: vi.fn() }))
+vi.mock('child_process', () => ({
+  spawn: h.spawn,
+  // A legacy core answers the capability probe without the auth marker.
+  execFile: vi.fn((_file, _args, _options, done) => done(null, { stdout: 'Mihomo Meta' }))
+}))
 // Fake core PIDs must never reach the Windows process priority API.
 vi.mock('os', async (importOriginal) => {
   const actual = await importOriginal<typeof import('os')>()

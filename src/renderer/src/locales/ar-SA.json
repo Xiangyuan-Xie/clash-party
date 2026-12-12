@@ -1,4 +1,8 @@
 {
+  "challenge.title": "المصادقة",
+  "challenge.response": "الرد",
+  "challenge.failed": "فشل التحقق",
+  "challenge.expired": "انتهت مهلة التحقق",
   "traffic.migration.notice": "جارٍ ترحيل إحصاءات حركة المرور السابقة. قد تستغرق مجموعات البيانات الكبيرة بضع دقائق، وقد ترفع نشاط القرص مؤقتًا. يُرجى الانتظار.",
   "common.settings": "الإعدادات",
   "common.profiles": "ملفات الإعداد",

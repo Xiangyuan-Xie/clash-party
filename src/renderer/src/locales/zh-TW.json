@@ -1,4 +1,8 @@
 {
+  "challenge.title": "身分驗證",
+  "challenge.response": "驗證碼",
+  "challenge.failed": "驗證失敗",
+  "challenge.expired": "驗證已逾時",
   "traffic.migration.notice": "正在遷移歷史流量統計，資料較多時可能需要幾分鐘，期間磁碟使用量可能升高，請耐心等候。",
   "common.settings": "設置",
   "common.profiles": "配置",

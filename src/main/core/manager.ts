@@ -8,6 +8,7 @@ import os from 'os'
 import { existsSync, watch, type FSWatcher as NodeFSWatcher } from 'fs'
 import chokidar, { type FSWatcher as ChokidarWatcher } from 'chokidar'
 import { app, dialog, ipcMain, net } from 'electron'
+import { challengePresenter } from '../resolve/challengeWindow'
 import { mainWindow } from '../window'
 import {
   getAppConfig,
@@ -36,6 +37,7 @@ import i18next from '../../shared/i18n'
 import { managerLogger } from '../utils/logger'
 import { createCoreLogWritableStream } from '../utils/logFile'
 import { dismissNotification, showNotification } from '../utils/notification'
+import { attachInteractive, supportsInteractive } from './interactive'
 import {
   startMihomoTraffic,
   startMihomoConnections,
@@ -524,6 +526,7 @@ export const getMihomoIpcPath = (): string => {
 
 // 核心配置接口
 interface CoreConfig {
+  interactive?: boolean
   corePath: string
   workDir: string
   safePath?: string
@@ -653,7 +656,10 @@ function spawnCoreProcess(config: CoreConfig): ChildProcess {
   const proc = spawn(corePath, args, {
     detached,
     stdio: detached ? 'ignore' : undefined,
-    env: buildCoreEnv(safePath, ageSecretKey)
+    env: {
+      ...buildCoreEnv(safePath, ageSecretKey),
+      MIHOMO_INTERACTIVE_AUTH: config.interactive ? '1' : undefined
+    }
   })
 
   if (process.platform === 'win32' && proc.pid) {
@@ -666,6 +672,7 @@ function spawnCoreProcess(config: CoreConfig): ChildProcess {
   if (!detached) {
     const stdout = createCoreLogWritableStream(coreLogPath)
     const stderr = createCoreLogWritableStream(coreLogPath)
+    if (config.interactive) attachInteractive(proc, challengePresenter())
     proc.stdout?.pipe(stdout)
     proc.stderr?.pipe(stderr)
     proc.stdout?.on('data', handleDirectCoreLogData)
@@ -970,6 +977,14 @@ async function startCoreInternal(detached = false, skipStop = false): Promise<Co
   clearTailscaleAuthNotifications()
   directCoreLogLineBuffer = ''
   const config = await prepareCore(detached, skipStop)
+  if (!detached) {
+    config.interactive = await execFilePromise(config.corePath, ['-v'], {
+      timeout: 3000,
+      windowsHide: true
+    })
+      .then(({ stdout }) => supportsInteractive(stdout))
+      .catch(() => false)
+  }
   ensureNotShuttingDown()
   const hookWaiter = config.startupHook ? createCoreHookWaiter(config.startupHook) : undefined
   const proc = spawnCoreProcess(config)

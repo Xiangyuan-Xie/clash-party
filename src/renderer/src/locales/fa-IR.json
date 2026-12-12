@@ -1,4 +1,8 @@
 {
+  "challenge.title": "احراز هویت",
+  "challenge.response": "پاسخ",
+  "challenge.failed": "تأیید ناموفق بود",
+  "challenge.expired": "زمان تأیید تمام شد",
   "traffic.migration.notice": "در حال انتقال آمار ترافیک گذشته. حجم زیاد داده‌ها ممکن است چند دقیقه طول بکشد و فعالیت دیسک را موقتاً افزایش دهد. لطفاً منتظر بمانید.",
   "common.settings": "تنظیمات",
   "common.profiles": "پروفایل‌ها",
