@@ -1,0 +1,48 @@
+name: Build private core
+on:
+  workflow_dispatch:
+    inputs:
+      core_sha:
+        description: Reviewed full core commit
+        required: true
+        default: bb81bd7677b55971c45b8b7fba8ddd9a7379ea48
+  workflow_call:
+    inputs:
+      core_sha:
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: macos-15
+    env:
+      CORE_SHA: ${{ inputs.core_sha }}
+      CGO_ENABLED: '0'
+      GOTOOLCHAIN: local
+    steps:
+      - run: '[[ "$CORE_SHA" =~ ^[0-9a-f]{40}$ ]]'
+      - uses: actions/checkout@v6
+        with:
+          repository: Xiangyuan-Xie/mihomo
+          ref: ${{ inputs.core_sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.12'
+      - run: go test -tags with_gvisor ./component/interactive ./transport/openvpn ./adapter/outbound ./adapter/provider
+      - name: Build and record provenance
+        run: |
+          test "$(git rev-parse HEAD)" = "$CORE_SHA"
+          test "$(go env GOARCH)" = arm64
+          mkdir artifact
+          go build -mod=readonly -tags with_gvisor -trimpath -ldflags '-s -w -X github.com/metacubex/mihomo/constant.Version=v1.19.34-xxy.1' -o artifact/mihomo .
+          ./artifact/mihomo -v
+          go version -m artifact/mihomo > artifact/modules.txt
+          cd artifact
+          shasum -a 256 mihomo > SHA256SUMS
+          echo "$CORE_SHA" > revision
+      - uses: actions/upload-artifact@v4
+        with:
+          name: private-core
+          path: artifact/
