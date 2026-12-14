@@ -5,7 +5,7 @@ import { createInterface } from 'node:readline'
 import type { Challenge } from '../../shared/challenge'
 
 export function supportsInteractive(version: string): boolean {
-  return version.split(/\r?\n/).includes('Interactive-Auth: 1')
+  return version.split(/\r?\n/).includes('Interactive-Auth: 2')
 }
 
 export function endpoint(key: Buffer, platform: NodeJS.Platform = process.platform): string {
@@ -37,15 +37,14 @@ export class ChallengeQueue {
     if (!/^[0-9a-f]{32}$/.test(c.id)) return
     if (c.state === 'pending') {
       if (this.items.has(c.id) || c.expires <= Date.now()) return
-      if (c.sessionId) {
-        for (const [id, prev] of this.items) {
-          if (prev.sessionId !== c.sessionId) continue
-          this.items.delete(id)
-          if (this.current === id) {
-            this.current = undefined
-            this.submitting = false
-            this.items = new Map([[c.id, c], ...this.items])
-          }
+      if (!c.sessionId || !c.kind) return
+      for (const [id, prev] of this.items) {
+        if (prev.sessionId !== c.sessionId) continue
+        this.items.delete(id)
+        if (this.current === id) {
+          this.current = undefined
+          this.submitting = false
+          this.items = new Map([[c.id, c], ...this.items])
         }
       }
       this.items.set(c.id, c)
@@ -86,26 +85,18 @@ export class ChallengeQueue {
   }
 }
 
-interface LoginStatus {
-  node: string
-  protocol: string
-  state: string
-}
 type Preparation = 'ready' | 'cancelled' | 'skipped' | 'failed'
 type Target = { group: string; node: string; provider?: string }
-interface Controls {
-  list: () => Promise<LoginStatus[]>
-  prepare?: (target: Target) => Promise<Preparation>
-}
-let controls: Controls | undefined
-export async function loginSessions(): Promise<LoginStatus[]> {
-  return controls?.list().catch(() => []) ?? []
+let prepare: ((target: Target) => Promise<Preparation>) | undefined
+
+export function supportsManualTest(): boolean {
+  return prepare !== undefined
 }
 
 // Keep the long-running handshake separate from the short HTTP delay test.
 export async function prepareManualTest(target: Target): Promise<Preparation> {
-  if (!controls?.prepare) return 'ready'
-  return controls.prepare(target).catch(() => 'cancelled')
+  if (!prepare) return 'ready'
+  return prepare(target).catch(() => 'cancelled')
 }
 
 export function attachInteractive(proc: ChildProcess, ui: Presenter): void {
@@ -162,31 +153,25 @@ export function attachInteractive(proc: ChildProcess, ui: Presenter): void {
     for await (const chunk of res) body += chunk
     return JSON.parse(body) as T
   }
-  const controller: Controls = { list: () => read<LoginStatus[]>('sessions') }
+  const prepareTest = async (target: Target): Promise<Preparation> => {
+    const { result } = await read<{ result: Preparation }>('prepare-test', target)
+    return result
+  }
   async function subscribe(): Promise<void> {
     let stream: IncomingMessage | undefined
     try {
+      const cap = await read<{ version: number; manualTest?: boolean }>('capabilities')
+      if (cap.version !== 2) {
+        stop()
+        return
+      }
       stream = await call('events')
       // Subscribe before the snapshot: events arriving during it stay buffered.
       stream.on('error', () => stream?.destroy())
-      const list = await call('challenges')
-      let body = ''
-      for await (const chunk of list) body += chunk
+      const list = await read<Challenge[]>('challenges')
       if (lifetime.signal.aborted || stream.destroyed) return
-      for (const c of JSON.parse(body) as Challenge[]) queue.accept(c)
-      void read<{ version: number; manualTest?: boolean }>('capabilities')
-        .then((cap) => {
-          if (cap.version === 2 && !lifetime.signal.aborted && stream && !stream.destroyed) {
-            controller.prepare = cap.manualTest
-              ? async (target) => {
-                  const { result } = await read<{ result: Preparation }>('prepare-test', target)
-                  return result
-                }
-              : undefined
-            controls = controller
-          }
-        })
-        .catch(() => undefined)
+      if (cap.manualTest) prepare = prepareTest
+      for (const c of list) queue.accept(c)
       const lines = createInterface({ input: stream })
       stream.once('close', () => lines.close())
       for await (const line of lines) {
@@ -197,7 +182,7 @@ export function attachInteractive(proc: ChildProcess, ui: Presenter): void {
       // Do not log HTTP error objects: they may carry request headers.
     } finally {
       stream?.destroy()
-      if (controls === controller) controls = undefined
+      if (prepare === prepareTest) prepare = undefined
       if (!lifetime.signal.aborted) {
         queue.reset()
         retry = setTimeout(() => void subscribe(), 400)
@@ -206,7 +191,7 @@ export function attachInteractive(proc: ChildProcess, ui: Presenter): void {
   }
   const stop = (): void => {
     if (lifetime.signal.aborted) return
-    if (controls === controller) controls = undefined
+    if (prepare === prepareTest) prepare = undefined
     lifetime.abort()
     clearTimeout(retry)
     queue.reset()

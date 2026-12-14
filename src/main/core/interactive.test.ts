@@ -3,6 +3,8 @@ import type { Challenge } from '../../shared/challenge'
 import { ChallengeQueue, endpoint, supportsInteractive, type Action } from './interactive'
 const c: Challenge = {
   id: 'a'.repeat(32),
+  sessionId: 'session-a',
+  kind: 'text',
   node: 'demo',
   server: 'example.invalid',
   protocol: 'openvpn',
@@ -51,7 +53,8 @@ describe('interactive auth', () => {
   })
   it('does not opt in a legacy core or expose key material in paths', () => {
     expect(supportsInteractive('Mihomo Meta')).toBe(false)
-    expect(supportsInteractive('Mihomo Meta\nInteractive-Auth: 1\r\n')).toBe(true)
+    expect(supportsInteractive('Mihomo Meta\nInteractive-Auth: 1\r\n')).toBe(false)
+    expect(supportsInteractive('Mihomo Meta\nInteractive-Auth: 2\r\n')).toBe(true)
     const key = Buffer.alloc(32)
     expect(endpoint(key, 'darwin')).toBe('/tmp/mihomo-auth-66687aadf862bd776c8fc18b8e9f8e20/socket')
     expect(endpoint(key, 'win32')).toContain('pipe')
@@ -60,11 +63,12 @@ describe('interactive auth', () => {
     const ui = { show: vi.fn<(_c: Challenge, _a: Action) => void>(), close: vi.fn() }
     const send = vi.fn().mockResolvedValue(true)
     const queue = new ChallengeQueue(ui, send)
+    queue.accept({ ...c, kind: undefined, sessionId: undefined })
     queue.accept({ ...c, expires: 0 })
     expect(ui.show).not.toHaveBeenCalled()
     queue.accept(c)
     queue.accept(c)
-    queue.accept({ ...c, id: 'b'.repeat(32) })
+    queue.accept({ ...c, id: 'b'.repeat(32), sessionId: 'session-b' })
     expect(ui.show).toHaveBeenCalledTimes(1)
     const submit = ui.show.mock.calls[0][1]
     await submit('example')

@@ -4,7 +4,7 @@ import { createServer, type ServerResponse } from 'node:http'
 import { mkdirSync, rmdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { attachInteractive, endpoint, prepareManualTest, loginSessions } from './interactive'
+import { attachInteractive, endpoint, prepareManualTest, supportsManualTest } from './interactive'
 
 it('authenticates its private stream, reconciles the snapshot and clears on exit', async () => {
   const child = new ChildProcess()
@@ -12,6 +12,8 @@ it('authenticates its private stream, reconciles the snapshot and clears on exit
   Object.defineProperty(child, 'stdin', { value: input })
   const challenge = {
     id: 'd'.repeat(32),
+    sessionId: 'session',
+    kind: 'text',
     protocol: 'openvpn',
     node: 'sample',
     server: 'test.invalid',
@@ -32,13 +34,12 @@ it('authenticates its private stream, reconciles the snapshot and clears on exit
       res.writeHead(401).end()
       return
     }
+    expect(req.headers['x-interactive-auth']).toBe('2')
     if (req.url === '/auth/events') {
       events = res
       res.write('{}\n')
     } else if (req.url === '/auth/capabilities') {
       res.end(JSON.stringify({ version: 2, manualTest: true }))
-    } else if (req.url === '/auth/sessions') {
-      res.end(JSON.stringify([{ node: 'sample', state: 'idle', protocol: 'openvpn' }]))
     } else if (req.url === '/auth/prepare-test' && req.method === 'POST') {
       let body = ''
       req.on('data', (chunk) => {
@@ -75,7 +76,7 @@ it('authenticates its private stream, reconciles the snapshot and clears on exit
   try {
     attachInteractive(child, { show, close })
     await vi.waitFor(() => expect(show).toHaveBeenCalledTimes(1), { timeout: 5000 })
-    await vi.waitFor(async () => expect(await loginSessions()).toHaveLength(1))
+    expect(supportsManualTest()).toBe(true)
     expect(requests).toHaveLength(0)
     const target = { node: 'sample', group: 'campus', provider: 'fixture' }
     expect(await prepareManualTest(target)).toBe('cancelled')
@@ -86,6 +87,7 @@ it('authenticates its private stream, reconciles the snapshot and clears on exit
     expect(show).toHaveBeenCalledTimes(1)
   } finally {
     child.emit('exit', 0, null)
+    expect(supportsManualTest()).toBe(false)
     events?.end()
     server.closeAllConnections()
     await new Promise<void>((resolve) => server.close(() => resolve()))
