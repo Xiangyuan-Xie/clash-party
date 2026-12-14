@@ -30,7 +30,9 @@ function probe(authorized, path = 'challenges') {
         socketPath,
         path: '/auth/' + path,
         agent: false,
-        headers: authorized ? { Authorization: 'Bearer ' + key.toString('hex') } : {}
+        headers: authorized
+          ? { Authorization: 'Bearer ' + key.toString('hex'), 'X-Interactive-Auth': '2' }
+          : {}
       },
       (res) => {
         ok(res.statusCode)
@@ -54,6 +56,8 @@ try {
   child.stdin.write(key)
   await waitFor(401)
   if (!windows) assert.equal((await stat(socketPath)).mode & 0o777, 0o600)
+  assert.equal(await probe(true, 'capabilities'), 200)
+  assert.equal(await probe(true, 'sessions'), 404)
   assert.equal(await probe(true), 200)
   assert.equal(await probe(true, 'events'), 200)
   child.stdin.end()

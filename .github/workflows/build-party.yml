@@ -8,7 +8,7 @@ on:
       core_sha:
         description: Pinned full core commit
         required: true
-        default: bb81bd7677b55971c45b8b7fba8ddd9a7379ea48
+        default: a18a6282b0210e8aa19238fc9686d2d8db8a046c
 permissions:
   contents: read
 jobs:
@@ -40,6 +40,7 @@ jobs:
       - name: Build without publishing
         run: |
           test "$(git rev-parse HEAD)" = "$PARTY_SHA"
+          test "$(node -p "require('./personal-core.json').commit")" = "$CORE_SHA"
           test "$(cat ../private-core/revision)" = "$CORE_SHA"
           (cd ../private-core && shasum -a 256 -c SHA256SUMS)
           export PERSONAL_CORE_SHA256=$(awk '{print $1}' ../private-core/SHA256SUMS)

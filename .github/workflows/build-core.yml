@@ -5,7 +5,7 @@ on:
       core_sha:
         description: Reviewed full core commit
         required: true
-        default: bb81bd7677b55971c45b8b7fba8ddd9a7379ea48
+        default: a18a6282b0210e8aa19238fc9686d2d8db8a046c
   workflow_call:
     inputs:
       core_sha:
@@ -36,8 +36,9 @@ jobs:
           test "$(git rev-parse HEAD)" = "$CORE_SHA"
           test "$(go env GOARCH)" = arm64
           mkdir artifact
-          go build -mod=readonly -tags with_gvisor -trimpath -ldflags '-s -w -X github.com/metacubex/mihomo/constant.Version=v1.19.34-xxy.1' -o artifact/mihomo .
-          ./artifact/mihomo -v
+          go build -mod=readonly -tags with_gvisor -trimpath -ldflags '-s -w -X github.com/metacubex/mihomo/constant.Version=v1.19.35-xxy.1' -o artifact/mihomo .
+          ./artifact/mihomo -v | tee artifact/version.txt
+          grep -Fxq 'Interactive-Auth: 2' artifact/version.txt
           go version -m artifact/mihomo > artifact/modules.txt
           cd artifact
           shasum -a 256 mihomo > SHA256SUMS

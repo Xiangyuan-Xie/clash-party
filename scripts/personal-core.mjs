@@ -33,7 +33,7 @@ export function preparePersonalCore(arch) {
   const version = execFileSync(stage, ['-v'], { encoding: 'utf8', timeout: 10000 })
   if (
     !version.startsWith('Mihomo Meta ' + pin.version + ' darwin arm64 ') ||
-    !version.includes('Interactive-Auth: 1')
+    !version.split(/\r?\n/).includes('Interactive-Auth: 2')
   )
     throw new Error('Core version or interface mismatch')
   renameSync(stage, dest)
