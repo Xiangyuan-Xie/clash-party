@@ -12,6 +12,43 @@ const c: Challenge = {
   expires: Date.now() + 60000
 }
 describe('interactive auth', () => {
+  it('waits past the accepted input deadline and permits cancellation without resubmitting', async () => {
+    vi.useFakeTimers()
+    try {
+      const ui = { show: vi.fn<(_c: Challenge, _a: Action) => void>(), close: vi.fn() }
+      const send = vi.fn().mockResolvedValue(true)
+      const queue = new ChallengeQueue(ui, send)
+      queue.accept({ ...c, expires: Date.now() + 100 })
+      const submit = ui.show.mock.calls[0][1]
+      expect(await submit('fixture')).toBe(true)
+      vi.advanceTimersByTime(29000)
+      expect(ui.close).not.toHaveBeenCalled()
+      expect(await submit('duplicate')).toBe(false)
+      expect(await submit()).toBe(true)
+      expect(send).toHaveBeenCalledTimes(2)
+      queue.accept({ ...c, state: 'expired', reason: 'response' })
+      expect(ui.close).toHaveBeenCalledWith('expired', 'response')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it('reuses the visible session, isolates its answers and rejects retired actions', async () => {
+    const ui = { show: vi.fn<(_c: Challenge, _a: Action) => void>(), close: vi.fn() }
+    const send = vi.fn().mockResolvedValue(true)
+    const queue = new ChallengeQueue(ui, send)
+    queue.accept({ ...c, kind: 'credentials', sessionId: 'first' })
+    queue.accept({ ...c, id: 'b'.repeat(32), sessionId: 'second' })
+    const old = ui.show.mock.calls[0][1]
+    expect(await old('fixture', 'name')).toBe(true)
+    expect(send).toHaveBeenCalledWith(c.id, 'fixture', 'name')
+    const second = { ...c, id: 'd'.repeat(32), sessionId: 'first' }
+    queue.accept(second)
+    expect(await old()).toBe(false)
+    expect(ui.show.mock.calls[1][0]).toEqual(second)
+    expect(ui.close).not.toHaveBeenCalled()
+    queue.accept({ ...second, state: 'approved' })
+    expect(ui.show.mock.calls[2][0].sessionId).toBe('second')
+  })
   it('does not opt in a legacy core or expose key material in paths', () => {
     expect(supportsInteractive('Mihomo Meta')).toBe(false)
     expect(supportsInteractive('Mihomo Meta\nInteractive-Auth: 1\r\n')).toBe(true)

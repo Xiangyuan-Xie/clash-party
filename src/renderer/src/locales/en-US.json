@@ -1,5 +1,12 @@
 {
   "challenge.title": "Authentication",
+  "challenge.waiting": "Waiting for the server to confirm…",
+  "challenge.responseTimeout": "Server response timed out. Sign in again.",
+  "challenge.inputTimeout": "Input timed out. Sign in again.",
+  "challenge.username": "Username",
+  "challenge.password": "Password",
+  "challenge.login": "Sign in",
+  "challenge.browser": "Open in browser",
   "challenge.response": "Response",
   "challenge.failed": "Verification failed",
   "challenge.expired": "Verification expired",

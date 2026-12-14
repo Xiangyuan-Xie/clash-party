@@ -1,5 +1,11 @@
 export interface Challenge {
   id: string
+  reason?: 'input' | 'response' | 'deadline'
+  sessionId?: string
+  kind?: 'text' | 'credentials' | 'select' | 'confirm' | 'browser'
+  username?: string
+  choices?: string[]
+  url?: string
   node: string
   protocol: string
   method: string

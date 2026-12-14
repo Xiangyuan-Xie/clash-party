@@ -1,5 +1,12 @@
 {
   "challenge.title": "Аутентификация",
+  "challenge.waiting": "Ожидание подтверждения сервера…",
+  "challenge.responseTimeout": "Время ответа сервера истекло. Войдите снова.",
+  "challenge.inputTimeout": "Время ввода истекло. Войдите снова.",
+  "challenge.username": "Имя пользователя",
+  "challenge.password": "Пароль",
+  "challenge.login": "Войти",
+  "challenge.browser": "Открыть в браузере",
   "challenge.response": "Ответ",
   "challenge.failed": "Ошибка проверки",
   "challenge.expired": "Время проверки истекло",

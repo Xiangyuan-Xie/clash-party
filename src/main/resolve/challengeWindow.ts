@@ -1,15 +1,25 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, Notification } from 'electron'
+import { app, BrowserWindow, shell } from 'electron'
 import i18n from '../../shared/i18n'
-import type { Presenter } from '../core/interactive'
+import type { Challenge } from '../../shared/challenge'
+import type { Action, Presenter } from '../core/interactive'
 
 export function challengePresenter(): Presenter {
   let active: BrowserWindow | undefined
+  let c: Challenge
+  let act: Action
   return {
-    show(c, act) {
+    show(next, action) {
+      c = next
+      act = action
+      if (active && !active.isDestroyed()) {
+        active.webContents.send('challenge:change')
+        active.focus()
+        return
+      }
       const win = new BrowserWindow({
         width: 448,
-        height: 456,
+        height: 480,
         minWidth: 360,
         minHeight: 360,
         title: i18n.t('challenge.title'),
@@ -18,6 +28,7 @@ export function challengePresenter(): Presenter {
         webPreferences: {
           preload: join(__dirname, '../preload/challenge.cjs'),
           sandbox: true,
+          partition: 'interactive-auth',
           contextIsolation: true,
           nodeIntegration: false,
           devTools: false,
@@ -33,32 +44,87 @@ export function challengePresenter(): Presenter {
         if (active !== win || event.senderFrame !== wc.mainFrame) return
         return {
           ...c,
+          url:
+            c.kind === 'browser' && c.url && URL.canParse(c.url)
+              ? new URL(c.url).origin
+              : undefined,
           labels: {
             title: i18n.t('challenge.title'),
             response: i18n.t('challenge.response'),
+            username: i18n.t('challenge.username'),
+            password: i18n.t('challenge.password'),
+            login: i18n.t('challenge.login'),
+            browser: i18n.t('challenge.browser'),
             cancel: i18n.t('common.cancel'),
             verify: i18n.t('common.confirm'),
-            error: i18n.t('challenge.failed')
+            waiting: i18n.t('challenge.waiting'),
+            error:
+              c.state === 'expired'
+                ? i18n.t(
+                    c.reason === 'response'
+                      ? 'challenge.responseTimeout'
+                      : c.reason === 'input'
+                        ? 'challenge.inputTimeout'
+                        : 'challenge.expired'
+                  )
+                : i18n.t('challenge.failed')
           }
         }
       })
-      wc.ipc.handle('challenge:answer', async (event, answer: unknown) => {
-        if (
-          active !== win ||
-          event.senderFrame !== wc.mainFrame ||
-          typeof answer !== 'string' ||
-          !answer ||
-          Buffer.byteLength(answer) > 512 ||
-          /[\r\n]/.test(answer) ||
-          answer.includes(String.fromCharCode(0))
-        )
-          return false
-        return act(answer)
-      })
+      wc.ipc.handle(
+        'challenge:answer',
+        async (event, id: unknown, answer: unknown, username: unknown) => {
+          if (
+            active !== win ||
+            event.senderFrame !== wc.mainFrame ||
+            id !== c.id ||
+            c.state !== 'pending' ||
+            Date.now() >= c.expires ||
+            typeof answer !== 'string' ||
+            !answer ||
+            Buffer.byteLength(answer) > 512 ||
+            /[\r\n]/.test(answer) ||
+            answer.includes(String.fromCharCode(0))
+          )
+            return false
+          if (c.kind === 'credentials') {
+            if (
+              typeof username !== 'string' ||
+              !username.trim() ||
+              Buffer.byteLength(username) > 512 ||
+              /[\r\n]/.test(username) ||
+              username.includes(String.fromCharCode(0))
+            )
+              return false
+            return act(answer, username)
+          }
+          if (c.kind === 'browser') {
+            if (!c.url || !URL.canParse(c.url) || answer !== 'yes') return false
+            const url = new URL(c.url)
+            if (
+              url.protocol !== 'https:' ||
+              url.username ||
+              url.password ||
+              url.hash ||
+              url.searchParams.has('code') ||
+              url.searchParams.has('access_token')
+            )
+              return false
+            const submit = act
+            try {
+              await shell.openExternal(url.href)
+            } catch {
+              return false
+            }
+            return submit(answer)
+          }
+          return act(answer)
+        }
+      )
       win.once('closed', () => {
         if (active === win) {
           active = undefined
-          void act()
+          if (c.state === 'pending') void act()
         }
       })
       wc.once('render-process-gone', () => {
@@ -75,16 +141,15 @@ export function challengePresenter(): Presenter {
         if (!win.isDestroyed()) win.destroy()
       })
     },
-    close(state) {
+    close(state, reason) {
       const win = active
+      if (win && !win.isDestroyed() && (state === 'rejected' || state === 'expired')) {
+        c = { ...c, state, reason, username: undefined, prompt: '' }
+        win.webContents.send('challenge:change')
+        return
+      }
       active = undefined
       if (win && !win.isDestroyed()) win.destroy()
-      if ((state === 'rejected' || state === 'expired') && Notification.isSupported()) {
-        new Notification({
-          title: i18n.t('challenge.title'),
-          body: i18n.t(state === 'expired' ? 'challenge.expired' : 'challenge.failed')
-        }).show()
-      }
     }
   }
 }

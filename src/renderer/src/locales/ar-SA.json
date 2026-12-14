@@ -1,5 +1,12 @@
 {
   "challenge.title": "المصادقة",
+  "challenge.waiting": "بانتظار تأكيد الخادم…",
+  "challenge.responseTimeout": "انتهت مهلة استجابة الخادم. سجل الدخول مجددًا.",
+  "challenge.inputTimeout": "انتهت مهلة الإدخال. سجل الدخول مجددًا.",
+  "challenge.username": "اسم المستخدم",
+  "challenge.password": "كلمة المرور",
+  "challenge.login": "دخول",
+  "challenge.browser": "فتح في المتصفح",
   "challenge.response": "الرد",
   "challenge.failed": "فشل التحقق",
   "challenge.expired": "انتهت مهلة التحقق",

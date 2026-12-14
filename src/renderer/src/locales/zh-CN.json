@@ -1,5 +1,12 @@
 {
   "challenge.title": "身份验证",
+  "challenge.waiting": "正在等待服务器确认…",
+  "challenge.responseTimeout": "服务器响应超时，请重新登录。",
+  "challenge.inputTimeout": "输入超时，请重新登录。",
+  "challenge.username": "用户名",
+  "challenge.password": "密码",
+  "challenge.login": "登录",
+  "challenge.browser": "在浏览器中打开",
   "challenge.response": "验证码",
   "challenge.failed": "验证失败",
   "challenge.expired": "验证已超时",

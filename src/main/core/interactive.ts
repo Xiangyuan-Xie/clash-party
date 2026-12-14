@@ -13,10 +13,10 @@ export function endpoint(key: Buffer, platform: NodeJS.Platform = process.platfo
   return platform === 'win32' ? '\\\\.\\pipe\\' + name : '/tmp/' + name + '/socket'
 }
 
-export type Action = (response?: string) => Promise<boolean>
+export type Action = (response?: string, username?: string) => Promise<boolean>
 export interface Presenter {
   show: (challenge: Challenge, act: Action) => void
-  close: (state?: Challenge['state']) => void
+  close: (state?: Challenge['state'], reason?: Challenge['reason']) => void
 }
 
 export class ChallengeQueue {
@@ -25,7 +25,7 @@ export class ChallengeQueue {
   private submitting = false
   constructor(
     private ui: Presenter,
-    private send: (id: string, response?: string) => Promise<boolean>
+    private send: (id: string, response?: string, username?: string) => Promise<boolean>
   ) {}
   reset(): void {
     this.items.clear()
@@ -36,13 +36,26 @@ export class ChallengeQueue {
   accept(c: Challenge): void {
     if (!/^[0-9a-f]{32}$/.test(c.id)) return
     if (c.state === 'pending') {
-      if (!this.items.has(c.id) && c.expires > Date.now()) this.items.set(c.id, c)
+      if (this.items.has(c.id) || c.expires <= Date.now()) return
+      if (c.sessionId) {
+        for (const [id, prev] of this.items) {
+          if (prev.sessionId !== c.sessionId) continue
+          this.items.delete(id)
+          if (this.current === id) {
+            this.current = undefined
+            this.submitting = false
+            this.items = new Map([[c.id, c], ...this.items])
+          }
+        }
+      }
+      this.items.set(c.id, c)
     } else if (c.state !== 'submitted') {
       this.items.delete(c.id)
       if (this.current === c.id) {
         this.current = undefined
         this.submitting = false
-        this.ui.close(c.state)
+        if (c.reason) this.ui.close(c.state, c.reason)
+        else this.ui.close(c.state)
       }
     }
     this.next()
@@ -55,10 +68,16 @@ export class ChallengeQueue {
         continue
       }
       this.current = id
-      this.ui.show(c, async (response) => {
-        if (this.current !== id || this.submitting || c.expires <= Date.now()) return false
+      this.ui.show(c, async (response, username) => {
+        if (
+          this.current !== id ||
+          (response !== undefined && (this.submitting || c.expires <= Date.now()))
+        )
+          return false
         this.submitting = true
-        const ok = await this.send(id, response).catch(() => false)
+        const ok = await (
+          username === undefined ? this.send(id, response) : this.send(id, response, username)
+        ).catch(() => false)
         if (!ok && this.current === id) this.submitting = false
         return ok
       })
@@ -74,7 +93,11 @@ export function attachInteractive(proc: ChildProcess, ui: Presenter): void {
   const socketPath = endpoint(key)
   const lifetime = new AbortController()
   let retry: ReturnType<typeof setTimeout> | undefined
-  const call = (path: string, method = 'GET', answer?: string): Promise<IncomingMessage> =>
+  const call = (
+    path: string,
+    method = 'GET',
+    answer?: Record<string, string | undefined>
+  ): Promise<IncomingMessage> =>
     new Promise((resolve, reject) => {
       const req = request(
         {
@@ -84,6 +107,7 @@ export function attachInteractive(proc: ChildProcess, ui: Presenter): void {
           agent: false,
           signal: lifetime.signal,
           headers: {
+            'X-Interactive-Auth': '2',
             Authorization: 'Bearer ' + key.toString('hex'),
             'Content-Type': 'application/json'
           }
@@ -98,13 +122,13 @@ export function attachInteractive(proc: ChildProcess, ui: Presenter): void {
       )
       req.on('error', reject)
       req.setTimeout(path === 'events' ? 25000 : 5000, () => req.destroy())
-      req.end(answer === undefined ? undefined : JSON.stringify({ response: answer }))
+      req.end(answer === undefined ? undefined : JSON.stringify(answer))
     })
-  const queue = new ChallengeQueue(ui, async (id, answer) => {
+  const queue = new ChallengeQueue(ui, async (id, answer, username) => {
     const res =
       answer === undefined
         ? await call('challenges/' + id, 'DELETE')
-        : await call('challenges/' + id + '/response', 'POST', answer)
+        : await call('challenges/' + id + '/response', 'POST', { response: answer, username })
     res.resume()
     return res.statusCode === 204
   })

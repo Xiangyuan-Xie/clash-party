@@ -1,5 +1,12 @@
 {
   "challenge.title": "身分驗證",
+  "challenge.waiting": "正在等待伺服器確認…",
+  "challenge.responseTimeout": "伺服器回應逾時，請重新登入。",
+  "challenge.inputTimeout": "輸入逾時，請重新登入。",
+  "challenge.username": "使用者名稱",
+  "challenge.password": "密碼",
+  "challenge.login": "登入",
+  "challenge.browser": "在瀏覽器開啟",
   "challenge.response": "驗證碼",
   "challenge.failed": "驗證失敗",
   "challenge.expired": "驗證已逾時",

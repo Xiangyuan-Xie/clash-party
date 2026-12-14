@@ -1,5 +1,12 @@
 {
   "challenge.title": "احراز هویت",
+  "challenge.waiting": "در انتظار تأیید سرور…",
+  "challenge.responseTimeout": "مهلت پاسخ سرور به پایان رسید. دوباره وارد شوید.",
+  "challenge.inputTimeout": "مهلت ورود اطلاعات به پایان رسید. دوباره وارد شوید.",
+  "challenge.username": "نام کاربری",
+  "challenge.password": "رمز عبور",
+  "challenge.login": "ورود",
+  "challenge.browser": "باز کردن در مرورگر",
   "challenge.response": "پاسخ",
   "challenge.failed": "تأیید ناموفق بود",
   "challenge.expired": "زمان تأیید تمام شد",
