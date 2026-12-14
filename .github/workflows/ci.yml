@@ -5,6 +5,8 @@ on:
   push:
     branches:
       - smart_core
+      - feature/interactive-auth
+      - feature/atrust
       - main
     paths-ignore:
       - 'README.md'
@@ -51,6 +53,7 @@ jobs:
         os:
           - ubuntu-latest
           - windows-latest
+          - macos-latest
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -66,3 +69,5 @@ jobs:
         run: pnpm install --ignore-scripts
       - name: Test
         run: pnpm test
+      - name: Build client
+        run: pnpm exec electron-vite build
