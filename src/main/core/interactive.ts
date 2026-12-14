@@ -86,6 +86,28 @@ export class ChallengeQueue {
   }
 }
 
+interface LoginStatus {
+  node: string
+  protocol: string
+  state: string
+}
+type Preparation = 'ready' | 'cancelled' | 'skipped' | 'failed'
+type Target = { group: string; node: string; provider?: string }
+interface Controls {
+  list: () => Promise<LoginStatus[]>
+  prepare?: (target: Target) => Promise<Preparation>
+}
+let controls: Controls | undefined
+export async function loginSessions(): Promise<LoginStatus[]> {
+  return controls?.list().catch(() => []) ?? []
+}
+
+// Keep the long-running handshake separate from the short HTTP delay test.
+export async function prepareManualTest(target: Target): Promise<Preparation> {
+  if (!controls?.prepare) return 'ready'
+  return controls.prepare(target).catch(() => 'cancelled')
+}
+
 export function attachInteractive(proc: ChildProcess, ui: Presenter): void {
   const stdin = proc.stdin
   if (!stdin) return
@@ -121,7 +143,9 @@ export function attachInteractive(proc: ChildProcess, ui: Presenter): void {
         }
       )
       req.on('error', reject)
-      req.setTimeout(path === 'events' ? 25000 : 5000, () => req.destroy())
+      req.setTimeout(path === 'events' ? 25000 : path === 'prepare-test' ? 310000 : 5000, () =>
+        req.destroy()
+      )
       req.end(answer === undefined ? undefined : JSON.stringify(answer))
     })
   const queue = new ChallengeQueue(ui, async (id, answer, username) => {
@@ -132,6 +156,13 @@ export function attachInteractive(proc: ChildProcess, ui: Presenter): void {
     res.resume()
     return res.statusCode === 204
   })
+  async function read<T>(path: string, bodyData?: Target): Promise<T> {
+    const res = await call(path, bodyData ? 'POST' : 'GET', bodyData)
+    let body = ''
+    for await (const chunk of res) body += chunk
+    return JSON.parse(body) as T
+  }
+  const controller: Controls = { list: () => read<LoginStatus[]>('sessions') }
   async function subscribe(): Promise<void> {
     let stream: IncomingMessage | undefined
     try {
@@ -143,6 +174,19 @@ export function attachInteractive(proc: ChildProcess, ui: Presenter): void {
       for await (const chunk of list) body += chunk
       if (lifetime.signal.aborted || stream.destroyed) return
       for (const c of JSON.parse(body) as Challenge[]) queue.accept(c)
+      void read<{ version: number; manualTest?: boolean }>('capabilities')
+        .then((cap) => {
+          if (cap.version === 2 && !lifetime.signal.aborted && stream && !stream.destroyed) {
+            controller.prepare = cap.manualTest
+              ? async (target) => {
+                  const { result } = await read<{ result: Preparation }>('prepare-test', target)
+                  return result
+                }
+              : undefined
+            controls = controller
+          }
+        })
+        .catch(() => undefined)
       const lines = createInterface({ input: stream })
       stream.once('close', () => lines.close())
       for await (const line of lines) {
@@ -153,6 +197,7 @@ export function attachInteractive(proc: ChildProcess, ui: Presenter): void {
       // Do not log HTTP error objects: they may carry request headers.
     } finally {
       stream?.destroy()
+      if (controls === controller) controls = undefined
       if (!lifetime.signal.aborted) {
         queue.reset()
         retry = setTimeout(() => void subscribe(), 400)
@@ -161,6 +206,7 @@ export function attachInteractive(proc: ChildProcess, ui: Presenter): void {
   }
   const stop = (): void => {
     if (lifetime.signal.aborted) return
+    if (controls === controller) controls = undefined
     lifetime.abort()
     clearTimeout(retry)
     queue.reset()

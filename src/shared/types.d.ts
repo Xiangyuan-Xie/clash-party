@@ -48,6 +48,8 @@ type MihomoProxyType =
   | 'Hysteria2'
   | 'Tuic'
   | 'WireGuard'
+  | 'OpenVPN'
+  | 'aTrust'
   | 'Mieru'
   | 'AnyTLS'
   | 'Sudoku'
@@ -159,11 +161,14 @@ interface IMihomoHistory {
 type IMihomoGroupDelay = Record<string, number>
 
 interface IMihomoDelay {
+  skipped?: boolean
+  authenticationFailed?: boolean
   delay?: number
   message?: string
 }
 
 interface IMihomoProxy {
+  testUrl?: string
   alive: boolean
   extra: Record<string, { alive: boolean; history: IMihomoHistory[] }>
   history: IMihomoHistory[]

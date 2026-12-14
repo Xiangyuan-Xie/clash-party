@@ -20,6 +20,7 @@ const validInvokeChannels = [
   'mihomoUpgrade',
   'mihomoUpgradeUI',
   'mihomoProxyDelay',
+  'mihomoManualDelay',
   'mihomoGroupDelay',
   'patchMihomoConfig',
   'mihomoSmartGroupWeights',

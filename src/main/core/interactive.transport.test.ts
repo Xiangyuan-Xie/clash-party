@@ -4,7 +4,7 @@ import { createServer, type ServerResponse } from 'node:http'
 import { mkdirSync, rmdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { attachInteractive, endpoint } from './interactive'
+import { attachInteractive, endpoint, prepareManualTest, loginSessions } from './interactive'
 
 it('authenticates its private stream, reconciles the snapshot and clears on exit', async () => {
   const child = new ChildProcess()
@@ -26,6 +26,7 @@ it('authenticates its private stream, reconciles the snapshot and clears on exit
     submitted = false
   let events: ServerResponse | undefined
   let token = ''
+  const requests: unknown[] = []
   const server = createServer((req, res) => {
     if (req.headers.authorization !== 'Bearer ' + token) {
       res.writeHead(401).end()
@@ -34,6 +35,19 @@ it('authenticates its private stream, reconciles the snapshot and clears on exit
     if (req.url === '/auth/events') {
       events = res
       res.write('{}\n')
+    } else if (req.url === '/auth/capabilities') {
+      res.end(JSON.stringify({ version: 2, manualTest: true }))
+    } else if (req.url === '/auth/sessions') {
+      res.end(JSON.stringify([{ node: 'sample', state: 'idle', protocol: 'openvpn' }]))
+    } else if (req.url === '/auth/prepare-test' && req.method === 'POST') {
+      let body = ''
+      req.on('data', (chunk) => {
+        body += chunk
+      })
+      req.on('end', () => {
+        requests.push(JSON.parse(body))
+        res.end(JSON.stringify({ result: 'cancelled' }))
+      })
     } else if (req.url === '/auth/challenges') {
       res.end(JSON.stringify([challenge]))
       events?.write(JSON.stringify(challenge) + '\n')
@@ -61,6 +75,11 @@ it('authenticates its private stream, reconciles the snapshot and clears on exit
   try {
     attachInteractive(child, { show, close })
     await vi.waitFor(() => expect(show).toHaveBeenCalledTimes(1), { timeout: 5000 })
+    await vi.waitFor(async () => expect(await loginSessions()).toHaveLength(1))
+    expect(requests).toHaveLength(0)
+    const target = { node: 'sample', group: 'campus', provider: 'fixture' }
+    expect(await prepareManualTest(target)).toBe('cancelled')
+    expect(requests).toEqual([target])
     expect(await show.mock.calls[0][1]('example')).toBe(true)
     await vi.waitFor(() => expect(close).toHaveBeenCalledWith('approved'))
     expect(submitted).toBe(true)

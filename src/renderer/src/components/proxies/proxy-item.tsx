@@ -7,7 +7,11 @@ import { KeyedMutator } from 'swr'
 
 interface Props {
   mutateProxies: KeyedMutator<IMihomoMixedGroup[]>
-  onProxyDelay: (proxy: IMihomoProxy | IMihomoGroup, url?: string) => Promise<IMihomoDelay>
+  onProxyDelay: (
+    proxy: IMihomoProxy | IMihomoGroup,
+    url?: string,
+    selectedGroup?: string
+  ) => Promise<IMihomoDelay>
   proxyDisplayMode: 'simple' | 'full'
   proxy: IMihomoProxy | IMihomoGroup
   group: IMihomoMixedGroup
@@ -36,12 +40,15 @@ const ProxyItemBase: React.FC<Props> = (props) => {
     isGroupTesting = false
   } = props
 
+  const [failedAt, setFailedAt] = useState<string>()
+  const lastSample = proxy.history.at(-1)?.time ?? ''
   const delay = useMemo(() => {
+    if (failedAt === lastSample) return 0
     if (proxy.history.length > 0) {
       return proxy.history[proxy.history.length - 1].delay
     }
     return -1
-  }, [proxy.history])
+  }, [proxy.history, failedAt, lastSample])
 
   const [loading, setLoading] = useState(false)
 
@@ -55,11 +62,16 @@ const ProxyItemBase: React.FC<Props> = (props) => {
 
   const onDelay = useCallback((): void => {
     setLoading(true)
-    onProxyDelay(proxy, group.testUrl).finally(() => {
-      mutateProxies()
-      setLoading(false)
-    })
-  }, [proxy, group.testUrl, onProxyDelay, mutateProxies])
+    onProxyDelay(proxy, group.testUrl, selected ? group.name : undefined)
+      .then((result) => {
+        if (!result.skipped) setFailedAt(result.authenticationFailed ? lastSample : undefined)
+      })
+      .catch(() => setFailedAt(lastSample))
+      .finally(() => {
+        void mutateProxies()
+        setLoading(false)
+      })
+  }, [proxy, group.testUrl, group.name, selected, onProxyDelay, mutateProxies, lastSample])
 
   const fixed = useMemo(() => group.fixed && group.fixed === proxy.name, [group.fixed, proxy.name])
 
@@ -185,6 +197,8 @@ const ProxyItem = React.memo(ProxyItemBase, (prevProps, nextProps) => {
     prevProps.selected === nextProps.selected &&
     prevProps.proxyDisplayMode === nextProps.proxyDisplayMode &&
     prevProps.group.fixed === nextProps.group.fixed &&
+    prevProps.group.name === nextProps.group.name &&
+    prevProps.group.testUrl === nextProps.group.testUrl &&
     prevProps.isGroupTesting === nextProps.isGroupTesting
   )
 })

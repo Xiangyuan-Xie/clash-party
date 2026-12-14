@@ -115,6 +115,7 @@ import {
 } from '../resolve/tray'
 import { registerShortcut } from '../resolve/shortcut'
 import { closeMainWindow, mainWindow, showMainWindow, triggerMainWindow } from '../window'
+import { prepareManualTest } from '../core/interactive'
 import {
   applyTheme,
   fetchThemes,
@@ -468,6 +469,31 @@ const syncHandlers: Record<string, SyncFn> = {
 }
 
 export function registerIpcMainHandlers(): void {
+  ipcMain.handle(
+    'mihomoManualDelay',
+    async (
+      event,
+      group: string,
+      node: string,
+      url?: string,
+      provider?: string
+    ): Promise<IMihomoDelay> => {
+      if (
+        !mainWindow ||
+        event.sender !== mainWindow.webContents ||
+        event.senderFrame !== mainWindow.webContents.mainFrame ||
+        typeof group !== 'string' ||
+        typeof node !== 'string' ||
+        (provider !== undefined && typeof provider !== 'string') ||
+        (url !== undefined && typeof url !== 'string')
+      )
+        return { skipped: true }
+      const status = await prepareManualTest({ group, node, provider })
+      if (status === 'failed') return { delay: 0, authenticationFailed: true }
+      if (status !== 'ready') return { skipped: true }
+      return mihomoProxyDelay(node, url, provider).catch(() => ({ delay: 0 }))
+    }
+  )
   registerHandlers(asyncHandlers, true)
   registerHandlers(syncHandlers, false)
 }

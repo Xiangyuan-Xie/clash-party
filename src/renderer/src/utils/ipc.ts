@@ -39,6 +39,12 @@ interface IpcApi {
   mihomoUpgradeGeo: () => Promise<void>
   mihomoUpgrade: () => Promise<void>
   mihomoUpgradeUI: () => Promise<void>
+  mihomoManualDelay: (
+    group: string,
+    node: string,
+    url?: string,
+    provider?: string
+  ) => Promise<IMihomoDelay>
   mihomoProxyDelay: (proxy: string, url?: string, provider?: string) => Promise<IMihomoDelay>
   mihomoGroupDelay: (group: string, url?: string) => Promise<IMihomoGroupDelay>
   patchMihomoConfig: (patch: Partial<IMihomoConfig>) => Promise<void>
@@ -297,6 +303,7 @@ export const {
   mihomoUpgradeGeo,
   mihomoUpgrade,
   mihomoUpgradeUI,
+  mihomoManualDelay,
   mihomoProxyDelay,
   mihomoGroupDelay,
   patchMihomoConfig,

@@ -19,6 +19,7 @@ import {
   getImageDataURL,
   mihomoChangeProxy,
   mihomoCloseAllConnections,
+  mihomoManualDelay,
   mihomoProxyDelay,
   getLocalConfig,
   reorderLocalProxyGroups,
@@ -388,7 +389,14 @@ const Proxies: React.FC = () => {
   )
 
   const onProxyDelay = useCallback(
-    async (proxy: IMihomoProxy | IMihomoGroup, url?: string): Promise<IMihomoDelay> => {
+    async (
+      proxy: IMihomoProxy | IMihomoGroup,
+      url?: string,
+      selectedGroup?: string
+    ): Promise<IMihomoDelay> => {
+      if (selectedGroup && (proxy.type === 'OpenVPN' || proxy.type === 'aTrust')) {
+        return mihomoManualDelay(selectedGroup, proxy.name, url, getProviderName(proxy))
+      }
       return await mihomoProxyDelay(proxy.name, url, getProviderName(proxy))
     },
     []
@@ -508,10 +516,11 @@ const Proxies: React.FC = () => {
             groupResults = new Map()
             pendingDelayResults.current.set(groupName, groupResults)
           }
-          groupResults.set(proxy.name, {
-            time: new Date().toISOString(),
-            delay: res?.delay ?? 0
-          })
+          if (!res?.skipped)
+            groupResults.set(proxy.name, {
+              time: new Date().toISOString(),
+              delay: res?.delay ?? 0
+            })
 
           let groupDone = pendingDelayDone.current.get(index)
           if (!groupDone) {
