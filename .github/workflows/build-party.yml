@@ -8,7 +8,7 @@ on:
       core_sha:
         description: Pinned full core commit
         required: true
-        default: a18a6282b0210e8aa19238fc9686d2d8db8a046c
+        default: 4ea2701a8b26a287233ddeb4bd2af394a5ef97fe
 permissions:
   contents: read
 jobs:

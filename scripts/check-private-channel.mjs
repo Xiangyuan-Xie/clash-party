@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { createHash, randomBytes } from 'node:crypto'
 import { mkdtemp, rm, stat } from 'node:fs/promises'
-import { get } from 'node:http'
+import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -23,11 +23,12 @@ const child = spawn(
   }
 )
 const exited = once(child, 'exit')
-function probe(authorized, path = 'challenges') {
+function probe(authorized, path = 'challenges', body) {
   return new Promise((ok, fail) => {
-    const req = get(
+    const req = request(
       {
         socketPath,
+        method: body ? 'POST' : 'GET',
         path: '/auth/' + path,
         agent: false,
         headers: authorized
@@ -35,12 +36,26 @@ function probe(authorized, path = 'challenges') {
           : {}
       },
       (res) => {
-        ok(res.statusCode)
-        res.destroy()
+        if (path === 'events' && res.statusCode === 200) {
+          ok(res)
+          return
+        }
+        if (!body || res.statusCode !== 200) {
+          ok(res.statusCode)
+          res.destroy()
+          return
+        }
+        let data = ''
+        res.on('data', (chunk) => {
+          data += chunk
+        })
+        res.on('error', fail)
+        res.on('end', () => ok(data))
       }
     )
     req.on('error', fail)
     req.setTimeout(2000, () => req.destroy())
+    req.end(body && JSON.stringify(body))
   })
 }
 async function waitFor(status) {
@@ -59,7 +74,12 @@ try {
   assert.equal(await probe(true, 'capabilities'), 200)
   assert.equal(await probe(true, 'sessions'), 404)
   assert.equal(await probe(true), 200)
-  assert.equal(await probe(true, 'events'), 200)
+  const events = await probe(true, 'events')
+  assert.equal(events.statusCode, 200)
+  const target = { group: 'unselected', node: 'fixture' }
+  assert.equal(await probe(false, 'prepare-test', target), 401)
+  assert.deepEqual(JSON.parse(await probe(true, 'prepare-test', target)), { result: 'skipped' })
+  events.destroy()
   child.stdin.end()
   await waitFor(0)
 } finally {
