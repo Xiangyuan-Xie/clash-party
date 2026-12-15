@@ -34,6 +34,22 @@ describe('interactive auth', () => {
       vi.useRealTimers()
     }
   })
+  it('announces approval only once after a delayed response', async () => {
+    vi.useFakeTimers()
+    try {
+      const ui = { show: vi.fn<(_c: Challenge, _a: Action) => void>(), close: vi.fn() }
+      const queue = new ChallengeQueue(ui, vi.fn().mockResolvedValue(true))
+      queue.accept({ ...c, expires: Date.now() + 300000 })
+      await ui.show.mock.calls[0][1]('fixture')
+      vi.advanceTimersByTime(120000)
+      expect(ui.close).not.toHaveBeenCalled()
+      queue.accept({ ...c, state: 'approved' })
+      queue.accept({ ...c, state: 'approved' })
+      expect(ui.close).toHaveBeenCalledExactlyOnceWith('approved')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
   it('reuses the visible session, isolates its answers and rejects retired actions', async () => {
     const ui = { show: vi.fn<(_c: Challenge, _a: Action) => void>(), close: vi.fn() }
     const send = vi.fn().mockResolvedValue(true)

@@ -1,5 +1,8 @@
 {
   "challenge.title": "احراز هویت",
+  "challenge.approved": "احراز هویت موفق بود",
+  "challenge.connection": "اتصال به سرور VPN برقرار نشد",
+  "challenge.tunnel": "احراز هویت موفق بود، اما تونل ایجاد نشد.",
   "challenge.waiting": "در انتظار تأیید سرور…",
   "challenge.responseTimeout": "مهلت پاسخ سرور به پایان رسید. دوباره وارد شوید.",
   "challenge.inputTimeout": "مهلت ورود اطلاعات به پایان رسید. دوباره وارد شوید.",

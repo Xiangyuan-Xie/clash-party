@@ -3,6 +3,24 @@ import { app, BrowserWindow, shell } from 'electron'
 import i18n from '../../shared/i18n'
 import type { Challenge } from '../../shared/challenge'
 import type { Action, Presenter } from '../core/interactive'
+import { showNotification } from '../utils/notification'
+
+export function notifyAuth(
+  result: 'approved' | 'authentication' | 'connection' | 'deadline' | 'tunnel'
+): void {
+  const keys = {
+    approved: 'challenge.approved',
+    authentication: 'challenge.failed',
+    connection: 'challenge.connection',
+    deadline: 'challenge.expired',
+    tunnel: 'challenge.tunnel'
+  } as const
+  try {
+    showNotification({ title: i18n.t('challenge.title'), body: i18n.t(keys[result]) })
+  } catch {
+    // An unavailable OS notification service must not interrupt the auth stream.
+  }
+}
 
 export function challengePresenter(): Presenter {
   let active: BrowserWindow | undefined
@@ -67,7 +85,7 @@ export function challengePresenter(): Presenter {
                         ? 'challenge.inputTimeout'
                         : 'challenge.expired'
                   )
-                : i18n.t('challenge.failed')
+                : i18n.t(c.reason === 'connection' ? 'challenge.connection' : 'challenge.failed')
           }
         }
       })
@@ -142,6 +160,7 @@ export function challengePresenter(): Presenter {
       })
     },
     close(state, reason) {
+      if (state === 'approved') notifyAuth('approved')
       const win = active
       if (win && !win.isDestroyed() && (state === 'rejected' || state === 'expired')) {
         c = { ...c, state, reason, username: undefined, prompt: '' }

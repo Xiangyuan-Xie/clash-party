@@ -1,5 +1,8 @@
 {
   "challenge.title": "身份验证",
+  "challenge.approved": "身份验证成功",
+  "challenge.connection": "VPN 服务器连接失败",
+  "challenge.tunnel": "身份验证成功，但隧道建立失败",
   "challenge.waiting": "正在等待服务器确认…",
   "challenge.responseTimeout": "服务器响应超时，请重新登录。",
   "challenge.inputTimeout": "输入超时，请重新登录。",

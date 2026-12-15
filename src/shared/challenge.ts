@@ -1,6 +1,6 @@
 export interface Challenge {
   id: string
-  reason?: 'input' | 'response' | 'deadline'
+  reason?: 'input' | 'response' | 'deadline' | 'connection' | 'authentication'
   sessionId?: string
   kind?: 'text' | 'credentials' | 'select' | 'confirm' | 'browser'
   username?: string

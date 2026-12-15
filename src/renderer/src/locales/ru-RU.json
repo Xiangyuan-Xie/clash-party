@@ -1,5 +1,8 @@
 {
   "challenge.title": "Аутентификация",
+  "challenge.approved": "Аутентификация прошла успешно",
+  "challenge.connection": "Не удалось подключиться к VPN-серверу",
+  "challenge.tunnel": "Аутентификация прошла успешно, но создать туннель не удалось.",
   "challenge.waiting": "Ожидание подтверждения сервера…",
   "challenge.responseTimeout": "Время ответа сервера истекло. Войдите снова.",
   "challenge.inputTimeout": "Время ввода истекло. Войдите снова.",

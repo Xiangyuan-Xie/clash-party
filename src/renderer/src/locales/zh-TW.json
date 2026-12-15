@@ -1,5 +1,8 @@
 {
   "challenge.title": "身分驗證",
+  "challenge.approved": "身分驗證成功",
+  "challenge.connection": "VPN 伺服器連線失敗",
+  "challenge.tunnel": "身分驗證成功，但通道建立失敗",
   "challenge.waiting": "正在等待伺服器確認…",
   "challenge.responseTimeout": "伺服器回應逾時，請重新登入。",
   "challenge.inputTimeout": "輸入逾時，請重新登入。",

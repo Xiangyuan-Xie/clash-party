@@ -1,5 +1,8 @@
 {
   "challenge.title": "المصادقة",
+  "challenge.approved": "نجحت المصادقة",
+  "challenge.connection": "تعذر الاتصال بخادم VPN",
+  "challenge.tunnel": "نجحت المصادقة، لكن تعذر إنشاء النفق.",
   "challenge.waiting": "بانتظار تأكيد الخادم…",
   "challenge.responseTimeout": "انتهت مهلة استجابة الخادم. سجل الدخول مجددًا.",
   "challenge.inputTimeout": "انتهت مهلة الإدخال. سجل الدخول مجددًا.",

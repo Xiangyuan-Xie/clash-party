@@ -1,5 +1,8 @@
 {
   "challenge.title": "Authentication",
+  "challenge.approved": "Authentication successful",
+  "challenge.connection": "Failed to connect to the VPN server",
+  "challenge.tunnel": "Authentication succeeded, but the tunnel could not be established.",
   "challenge.waiting": "Waiting for the server to confirm…",
   "challenge.responseTimeout": "Server response timed out. Sign in again.",
   "challenge.inputTimeout": "Input timed out. Sign in again.",
