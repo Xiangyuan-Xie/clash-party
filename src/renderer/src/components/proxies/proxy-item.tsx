@@ -64,9 +64,9 @@ const ProxyItemBase: React.FC<Props> = (props) => {
     setLoading(true)
     onProxyDelay(proxy, group.testUrl, selected ? group.name : undefined)
       .then((result) => {
-        if (!result.skipped) setFailedAt(result.authenticationFailed ? lastSample : undefined)
+        if (!result.skipped) setFailedAt(result.delay === 0 ? lastSample : undefined)
       })
-      .catch(() => setFailedAt(lastSample))
+      .catch(() => undefined)
       .finally(() => {
         void mutateProxies()
         setLoading(false)

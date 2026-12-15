@@ -85,7 +85,12 @@ export class ChallengeQueue {
   }
 }
 
-type Preparation = 'ready' | 'cancelled' | 'skipped' | 'failed'
+type Failure = 'authentication' | 'deadline' | 'connection' | 'tunnel'
+type Preparation = {
+  result: 'ready' | 'cancelled' | 'skipped' | 'failed'
+  reason?: Failure
+  dialog?: boolean
+}
 type Target = { group: string; node: string; provider?: string }
 let prepare: ((target: Target) => Promise<Preparation>) | undefined
 
@@ -95,8 +100,21 @@ export function supportsManualTest(): boolean {
 
 // Keep the long-running handshake separate from the short HTTP delay test.
 export async function prepareManualTest(target: Target): Promise<Preparation> {
-  if (!prepare) return 'ready'
-  return prepare(target).catch(() => 'cancelled')
+  if (!prepare) return { result: 'ready' }
+  return prepare(target).catch(() => ({ result: 'failed' as const, reason: 'connection' as const }))
+}
+
+// A preparation failure is not a latency sample.
+export async function measurePrepared(
+  status: Preparation,
+  measure: () => Promise<IMihomoDelay>,
+  notify: (reason: Failure) => void
+): Promise<IMihomoDelay> {
+  if (status.result !== 'ready') {
+    if (status.result === 'failed' && !status.dialog) notify(status.reason ?? 'connection')
+    return { skipped: true }
+  }
+  return measure().catch(() => ({ delay: 0 }))
 }
 
 export function attachInteractive(proc: ChildProcess, ui: Presenter): void {
@@ -153,10 +171,8 @@ export function attachInteractive(proc: ChildProcess, ui: Presenter): void {
     for await (const chunk of res) body += chunk
     return JSON.parse(body) as T
   }
-  const prepareTest = async (target: Target): Promise<Preparation> => {
-    const { result } = await read<{ result: Preparation }>('prepare-test', target)
-    return result
-  }
+  const prepareTest = (target: Target): Promise<Preparation> =>
+    read<Preparation>('prepare-test', target)
   async function subscribe(): Promise<void> {
     let stream: IncomingMessage | undefined
     try {

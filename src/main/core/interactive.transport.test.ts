@@ -79,7 +79,7 @@ it('authenticates its private stream, reconciles the snapshot and clears on exit
     expect(supportsManualTest()).toBe(true)
     expect(requests).toHaveLength(0)
     const target = { node: 'sample', group: 'campus', provider: 'fixture' }
-    expect(await prepareManualTest(target)).toBe('cancelled')
+    expect(await prepareManualTest(target)).toEqual({ result: 'cancelled' })
     expect(requests).toEqual([target])
     expect(await show.mock.calls[0][1]('example')).toBe(true)
     await vi.waitFor(() => expect(close).toHaveBeenCalledWith('approved'))

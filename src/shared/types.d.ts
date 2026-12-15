@@ -162,7 +162,6 @@ type IMihomoGroupDelay = Record<string, number>
 
 interface IMihomoDelay {
   skipped?: boolean
-  authenticationFailed?: boolean
   delay?: number
   message?: string
 }

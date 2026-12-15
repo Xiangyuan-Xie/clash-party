@@ -115,7 +115,8 @@ import {
 } from '../resolve/tray'
 import { registerShortcut } from '../resolve/shortcut'
 import { closeMainWindow, mainWindow, showMainWindow, triggerMainWindow } from '../window'
-import { prepareManualTest } from '../core/interactive'
+import { measurePrepared, prepareManualTest } from '../core/interactive'
+import { notifyAuth } from '../resolve/challengeWindow'
 import {
   applyTheme,
   fetchThemes,
@@ -489,9 +490,7 @@ export function registerIpcMainHandlers(): void {
       )
         return { skipped: true }
       const status = await prepareManualTest({ group, node, provider })
-      if (status === 'failed') return { delay: 0, authenticationFailed: true }
-      if (status !== 'ready') return { skipped: true }
-      return mihomoProxyDelay(node, url, provider).catch(() => ({ delay: 0 }))
+      return measurePrepared(status, () => mihomoProxyDelay(node, url, provider), notifyAuth)
     }
   )
   registerHandlers(asyncHandlers, true)
